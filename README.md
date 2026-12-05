@@ -126,7 +126,12 @@ The public site is a poster-style editorial layout: cream paper, ink-black type 
 
 The fonts (Anton, Instrument Serif, Instrument Sans, Mrs Saint Delafield) are stored in `public/assets/fonts/`. They are self-hosted on purpose, because the site's Content-Security-Policy only allows fonts from your own domain. All four are licensed under the SIL Open Font License.
 
-**Adding your photo to the hero:** save a head-and-shoulders photo with a **transparent background** as `public/assets/img/portrait.png`, then open `public/assets/js/site.js` and change `const SHOW_PORTRAIT = false;` to `true`. Until then the hero shows a monogram of your first initial. A normal rectangular photo will not look right in the circle, so use a cut-out PNG.
+**Adding your photo to the hero:** sign in to `/admin`, open the **Profile** tab and use the **Profile photo** card. Choose a PNG, JPEG or WebP; large phone photos are shrunk in your browser before upload. Until a photo exists, the hero shows a monogram of your first initial.
+
+- Leave **"transparent background"** unticked for a normal photo. It is cropped to fill the circle.
+- Tick it only for a PNG with the background removed (a cut-out). You then stand in front of the circle and the big word.
+
+The photo is stored in the PostgreSQL database (table `portrait`, created by `npm run migrate`), not on disk, because free hosting such as Render deletes files saved on disk at every redeploy. Only PNG, JPEG and WebP are accepted (checked by file contents, not just the name), up to 3 MB after shrinking. SVG is refused on purpose.
 
 The "Toolkit" section lists what this site is built with. It is plain HTML in `public/index.html`, so edit it as your skills grow.
 

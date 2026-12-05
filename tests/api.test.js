@@ -44,8 +44,25 @@ function client() {
     try { json = JSON.parse(text); } catch { /* not json */ }
     return { status: res.status, json, headers: res.headers, text };
   }
+  /** Send raw bytes (used for image uploads) */
+  async function raw(method, path, bytes, contentType) {
+    const res = await fetch(base + path, {
+      method,
+      headers: {
+        'content-type': contentType,
+        ...(cookie ? { cookie } : {}),
+        ...(csrf ? { 'x-csrf-token': csrf } : {}),
+      },
+      body: bytes,
+    });
+    const buf = Buffer.from(await res.arrayBuffer());
+    let json = null;
+    try { json = JSON.parse(buf.toString('utf8')); } catch { /* binary or empty */ }
+    return { status: res.status, json, headers: res.headers, buf };
+  }
   return {
     call,
+    raw,
     setCsrf: (t) => { csrf = t; },
     async init() { const r = await call('GET', '/api/auth/me'); csrf = r.json.csrfToken; return r; },
     async login(email = ADMIN_EMAIL, password = ADMIN_PASSWORD) {
@@ -355,4 +372,116 @@ test('contact endpoint is rate limited', async () => {
   await new Promise((r) => srv.close(r));
   assert.deepEqual(codes, [201, 201, 429]);
   await pool.query("DELETE FROM messages WHERE name='RL'");
+});
+
+// ---------- Profile photo ----------
+const PNG_1PX = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64'
+);
+
+test('photo: anonymous visitors cannot upload, change or delete', async () => {
+  const c = client();
+  await c.init();
+  const put = await c.raw('PUT', '/api/admin/portrait', PNG_1PX, 'image/png');
+  assert.equal(put.status, 401);
+  assert.equal((await c.call('DELETE', '/api/admin/portrait')).status, 401);
+  assert.equal((await c.call('GET', '/api/admin/portrait')).status, 401);
+});
+
+test('photo: upload needs a CSRF token', async () => {
+  const c = client();
+  await c.login();
+  c.setCsrf(null);
+  const r = await c.raw('PUT', '/api/admin/portrait', PNG_1PX, 'image/png');
+  assert.equal(r.status, 403);
+});
+
+test('photo: rejects files that only pretend to be images, and SVG', async () => {
+  const c = client();
+  await c.login();
+  const fake = await c.raw('PUT', '/api/admin/portrait', Buffer.from('<?php echo 1; ?> not really an image at all'), 'image/png');
+  assert.equal(fake.status, 400);
+  assert.equal(fake.json.error.code, 'BAD_IMAGE');
+
+  const svg = await c.raw('PUT', '/api/admin/portrait', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), 'image/svg+xml');
+  assert.equal(svg.status, 415);
+
+  const html = await c.raw('PUT', '/api/admin/portrait', Buffer.from('<html><script>alert(1)</script></html>'), 'text/html');
+  assert.equal(html.status, 415);
+
+  const empty = await c.raw('PUT', '/api/admin/portrait', Buffer.alloc(0), 'image/png');
+  assert.equal(empty.status, 415);
+});
+
+test('photo: rejects files over 3 MB', async () => {
+  const c = client();
+  await c.login();
+  const big = Buffer.concat([PNG_1PX, Buffer.alloc(3 * 1024 * 1024 + 10)]);
+  const r = await c.raw('PUT', '/api/admin/portrait', big, 'image/png');
+  assert.equal(r.status, 413);
+});
+
+test('photo: rejects an unknown style', async () => {
+  const c = client();
+  await c.login();
+  const r = await c.raw('PUT', '/api/admin/portrait?style=weird', PNG_1PX, 'image/png');
+  assert.equal(r.status, 400);
+  assert.ok(r.json.error.fields.style);
+});
+
+test('photo: full lifecycle (upload, public serve, style change, replace, delete)', async () => {
+  await pool.query('DELETE FROM portrait');
+  const c = client();
+  await c.login();
+
+  assert.deepEqual((await c.call('GET', '/api/admin/portrait')).json, { exists: false });
+  assert.equal((await client().call('GET', '/api/public/site')).json.portrait, null);
+  assert.equal((await client().call('GET', '/api/public/portrait')).status, 404);
+
+  const up = await c.raw('PUT', '/api/admin/portrait?style=cutout', PNG_1PX, 'image/png');
+  assert.equal(up.status, 200);
+  assert.equal(up.json.style, 'cutout');
+  assert.equal(up.json.exists, true);
+
+  // visitors see it, with the type taken from the validated bytes
+  const site = (await client().call('GET', '/api/public/site')).json;
+  assert.equal(site.portrait.style, 'cutout');
+  assert.match(site.portrait.url, /^\/api\/public\/portrait\?v=\d+$/);
+  const pub = await fetch(base + '/api/public/portrait');
+  assert.equal(pub.status, 200);
+  assert.equal(pub.headers.get('content-type'), 'image/png');
+  assert.equal(pub.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepEqual(Buffer.from(await pub.arrayBuffer()), PNG_1PX);
+
+  // revalidation works (ETag -> 304)
+  const etag = pub.headers.get('etag');
+  assert.ok(etag);
+  // (cache: 'no-cache' stops Node's fetch from adding a Cache-Control: no-cache request header,
+  //  which a normal browser reload does not send and which would defeat revalidation)
+  const again = await fetch(base + '/api/public/portrait', { headers: { 'if-none-match': etag }, cache: 'no-cache' });
+  assert.equal(again.status, 304);
+
+  // change style only
+  const patch = await c.call('PATCH', '/api/admin/portrait', { style: 'circle' });
+  assert.equal(patch.status, 200);
+  assert.equal(patch.json.style, 'circle');
+  assert.equal((await c.call('PATCH', '/api/admin/portrait', { style: 'nope' })).status, 400);
+
+  // a JPEG-signature file is recognised and replaces the PNG
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
+  const rep = await c.raw('PUT', '/api/admin/portrait', jpeg, 'image/jpeg');
+  assert.equal(rep.status, 200);
+  const rows = (await pool.query('SELECT count(*)::int AS n, max(mime) AS mime FROM portrait')).rows[0];
+  assert.deepEqual(rows, { n: 1, mime: 'image/jpeg' }, 'still exactly one row');
+
+  // a PNG whose declared type is JPEG is stored with the REAL type
+  const mismatch = await c.raw('PUT', '/api/admin/portrait', PNG_1PX, 'image/jpeg');
+  assert.equal(mismatch.status, 200);
+  assert.equal((await pool.query('SELECT mime FROM portrait')).rows[0].mime, 'image/png');
+
+  // delete
+  assert.equal((await c.call('DELETE', '/api/admin/portrait')).status, 204);
+  assert.equal((await client().call('GET', '/api/public/portrait')).status, 404);
+  assert.equal((await client().call('GET', '/api/public/site')).json.portrait, null);
 });

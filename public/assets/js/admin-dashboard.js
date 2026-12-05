@@ -1,4 +1,4 @@
-import { api, ApiError, setCsrf, el } from './api.js';
+import { api, apiUpload, ApiError, setCsrf, el } from './api.js';
 
 const $ = (id) => document.getElementById(id);
 const globalNotice = $('global-notice');
@@ -15,7 +15,8 @@ function notify(kind, text) {
 /** Any API call from the dashboard goes through here so expired sessions send you to login. */
 async function call(method, path, body) {
   try {
-    return await api(method, path, body);
+    // 'PUT_UPLOAD' sends a file (Blob) as the raw body instead of JSON
+    return method === 'PUT_UPLOAD' ? await apiUpload('PUT', path, body) : await api(method, path, body);
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) { location.replace('/admin/login'); }
     throw err;
@@ -220,7 +221,10 @@ async function loadProfile() {
   for (const k of PROFILE_FIELDS) profileForm.elements[k].value = s[k] || '';
   fieldErrors('pe-', {}, PROFILE_FIELDS);
 }
-loaders.profile = () => loadProfile().catch((e) => notify('error', e.message));
+loaders.profile = () => {
+  loadProfile().catch((e) => notify('error', e.message));
+  loadPhoto().catch((e) => notify('error', e.message));
+};
 
 profileForm.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -234,6 +238,134 @@ profileForm.addEventListener('submit', async (e) => {
     fieldErrors('pe-', err.fields, PROFILE_FIELDS);
     notify('error', err.message);
   } finally { btn.disabled = false; }
+});
+
+// ---------- Profile photo ----------
+const photo = {
+  preview: $('photo-preview'), img: $('photo-img'), placeholder: $('photo-placeholder'),
+  file: $('photo-file'), cutout: $('photo-cutout'),
+  save: $('photo-save'), remove: $('photo-remove'), notice: $('photo-notice'),
+};
+const PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const PHOTO_MAX_SIDE = 1000;          // longest side after shrinking, in pixels
+const PHOTO_MAX_BYTES = 3 * 1024 * 1024; // must match the server limit
+let savedPhoto = { exists: false };   // what the server has right now
+let pendingBlob = null;               // a newly chosen, already-shrunk photo not yet saved
+
+function photoNote(kind, text) {
+  photo.notice.hidden = !text;
+  if (!text) return;
+  photo.notice.className = `notice ${kind === 'error' ? 'is-error' : 'is-success'}`;
+  photo.notice.textContent = (kind === 'error' ? 'Error: ' : 'Done: ') + text;
+}
+
+function showPhoto(src) {
+  photo.img.hidden = !src;
+  photo.placeholder.hidden = !!src;
+  if (src) photo.img.src = src; else photo.img.removeAttribute('src');
+}
+
+function refreshPhotoControls() {
+  photo.preview.classList.toggle('is-cutout', photo.cutout.checked);
+  const styleChanged = savedPhoto.exists && (photo.cutout.checked ? 'cutout' : 'circle') !== savedPhoto.style;
+  photo.save.disabled = !(pendingBlob || styleChanged);
+  photo.remove.hidden = !savedPhoto.exists;
+}
+
+async function loadPhoto() {
+  savedPhoto = await call('GET', '/api/admin/portrait');
+  pendingBlob = null;
+  photo.file.value = '';
+  photo.cutout.checked = savedPhoto.exists && savedPhoto.style === 'cutout';
+  showPhoto(savedPhoto.exists ? savedPhoto.url : null);
+  refreshPhotoControls();
+}
+
+const readAsDataUrl = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(r.result);
+  r.onerror = () => reject(new Error('Could not read that file.'));
+  r.readAsDataURL(blob);
+});
+
+/** Decode, shrink to PHOTO_MAX_SIDE and re-encode. PNG/WebP stay PNG (keeps transparency). */
+async function prepareImage(file) {
+  if (!PHOTO_TYPES.includes(file.type)) throw new Error('Choose a PNG, JPEG or WebP image.');
+  if (file.size > 40 * 1024 * 1024) throw new Error('That file is too large. Choose one under 40 MB.');
+  let source;
+  try {
+    source = typeof createImageBitmap === 'function'
+      ? await createImageBitmap(file)
+      : await new Promise((resolve, reject) => {
+          const i = new Image();
+          i.onload = () => resolve(i);
+          i.onerror = () => reject(new Error('x'));
+          readAsDataUrl(file).then((u) => { i.src = u; }, reject);
+        });
+  } catch {
+    throw new Error('Could not open that image. Try a different file.');
+  }
+  const w = source.width;
+  const h = source.height;
+  const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+  if (source.close) source.close();
+  const type = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.9));
+  if (!blob) throw new Error('Could not prepare that image.');
+  if (blob.size > PHOTO_MAX_BYTES) throw new Error('That photo is still too large after shrinking. Try a simpler or smaller one.');
+  return blob;
+}
+
+photo.file.addEventListener('change', async () => {
+  photoNote(null, '');
+  const file = photo.file.files[0];
+  if (!file) { pendingBlob = null; showPhoto(savedPhoto.exists ? savedPhoto.url : null); refreshPhotoControls(); return; }
+  photo.save.disabled = true;
+  try {
+    pendingBlob = await prepareImage(file);
+    showPhoto(await readAsDataUrl(pendingBlob));
+  } catch (err) {
+    pendingBlob = null;
+    photo.file.value = '';
+    showPhoto(savedPhoto.exists ? savedPhoto.url : null);
+    photoNote('error', err.message);
+  }
+  refreshPhotoControls();
+});
+photo.cutout.addEventListener('change', refreshPhotoControls);
+
+photo.save.addEventListener('click', async () => {
+  if (photo.save.disabled) return;
+  photo.save.disabled = true;
+  photoNote(null, '');
+  const style = photo.cutout.checked ? 'cutout' : 'circle';
+  try {
+    if (pendingBlob) await call('PUT_UPLOAD', `/api/admin/portrait?style=${style}`, pendingBlob);
+    else await call('PATCH', '/api/admin/portrait', { style });
+    await loadPhoto();
+    photoNote('success', 'Photo saved. It is live on your homepage.');
+  } catch (err) {
+    photoNote('error', err.fields?.style || err.message);
+    refreshPhotoControls();
+  }
+});
+
+photo.remove.addEventListener('click', async () => {
+  if (!confirm('Remove your profile photo? The homepage goes back to the letter in the circle.')) return;
+  photo.remove.disabled = true;
+  try {
+    await call('DELETE', '/api/admin/portrait');
+    await loadPhoto();
+    photoNote('success', 'Photo removed.');
+  } catch (err) {
+    photoNote('error', err.message);
+  } finally {
+    photo.remove.disabled = false;
+  }
 });
 
 // ---------- Security ----------

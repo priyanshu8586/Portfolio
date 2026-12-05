@@ -73,6 +73,31 @@
     <!-- Profile -->
     <section id="panel-profile" role="tabpanel" aria-labelledby="tab-profile" hidden>
       <h1 class="panel-title">Profile</h1>
+
+      <h2 class="card-title" id="photo-title">Profile photo</h2>
+      <p class="muted">Shown in the big circle at the top of your homepage.</p>
+      <div class="card photo-card" role="group" aria-labelledby="photo-title">
+        <div class="photo-preview" id="photo-preview">
+          <span id="photo-placeholder" aria-hidden="true">P</span>
+          <img id="photo-img" alt="Current profile photo" hidden>
+        </div>
+        <div class="photo-controls">
+          <div id="photo-notice" class="notice" role="status" aria-live="polite" hidden></div>
+          <div class="field">
+            <label for="photo-file">Choose a photo <span class="hint">(PNG, JPEG or WebP)</span></label>
+            <input class="input" id="photo-file" type="file" accept="image/png,image/jpeg,image/webp">
+            <p class="hint">Large photos are shrunk automatically before upload, so a phone photo is fine.</p>
+          </div>
+          <label class="check"><input type="checkbox" id="photo-cutout"> My photo has a transparent background (cut-out style)</label>
+          <p class="hint">Leave this unticked for a normal photo: it is cropped to fill the circle. Tick it only for a PNG with the background removed: you then stand in front of the circle.</p>
+          <div class="row-actions">
+            <button class="btn btn-primary" id="photo-save" type="button" disabled>Save photo</button>
+            <button class="btn btn-danger" id="photo-remove" type="button" hidden>Remove photo</button>
+          </div>
+        </div>
+      </div>
+
+      <h2 class="card-title">Profile text</h2>
       <p class="muted">This text appears on the public homepage.</p>
       <form class="card form-grid" id="profile-form" novalidate>
         <div class="field"><label for="p-name">Name</label><input class="input" id="p-name" name="name" maxlength="80" required><p class="field-error" id="pe-name"></p></div>

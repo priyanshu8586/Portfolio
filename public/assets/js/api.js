@@ -15,16 +15,26 @@ export function setCsrf(token) {
 }
 
 export async function api(method, path, body) {
+  return send(path, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+}
+
+/** Send a file (Blob) as the raw request body, e.g. an image upload. */
+export async function apiUpload(method, path, blob) {
+  return send(path, { method, headers: { 'Content-Type': blob.type }, body: blob });
+}
+
+async function send(path, { method, headers, body }) {
   let res;
   try {
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: { ...headers, ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) },
+      body,
     });
   } catch {
     throw new ApiError(0, 'NETWORK', 'Network problem. Check your connection and try again.');

@@ -1,10 +1,5 @@
 import { api, ApiError, el, safeUrl } from './api.js';
 
-// Hero photo: put a PNG with a transparent background at public/assets/img/portrait.png
-// (head and shoulders, cut out), then change this to true. Until then the hero shows a monogram.
-const SHOW_PORTRAIT = false;
-const PORTRAIT_SRC = '/assets/img/portrait.png';
-
 // ---------- Theme toggle ----------
 const root = document.documentElement;
 document.getElementById('theme-toggle').addEventListener('click', () => {
@@ -48,23 +43,27 @@ function renderProfile(profile) {
     }
   }
   links.hidden = links.children.length === 0;
-
-  if (SHOW_PORTRAIT) showPortrait(profile.name);
 }
 
-function showPortrait(name) {
+// The photo is uploaded from the admin dashboard (Profile tab) and served by our own API.
+// Until one exists, the hero shows a monogram of the first initial.
+function showPortrait(portrait, name) {
   const disc = document.getElementById('disc');
-  if (!disc || disc.querySelector('.portrait')) return;
+  if (!disc) return;
+  const valid = portrait && /^\/api\/public\/portrait\?v=\d+$/.test(portrait.url);
+  if (!valid) return;
   const img = new Image();
   img.className = 'portrait';
   img.alt = name ? `Portrait of ${name}` : 'Portrait';
   img.decoding = 'async';
   img.addEventListener('load', () => {
-    disc.removeAttribute('aria-hidden');
-    disc.querySelector('span')?.remove();
+    disc.querySelector('.portrait')?.remove();
+    disc.classList.add('has-photo');
+    disc.classList.toggle('is-cutout', portrait.style === 'cutout');
+    disc.removeAttribute('aria-hidden'); // the photo has alt text, so it is no longer decorative
     disc.append(img);
   });
-  img.src = PORTRAIT_SRC;
+  img.src = portrait.url; // if it fails to load, the monogram simply stays
 }
 
 function projectCard(p, index) {
@@ -101,6 +100,7 @@ async function loadSite() {
   try {
     const data = await api('GET', '/api/public/site');
     renderProfile(data.profile);
+    showPortrait(data.portrait, data.profile.name);
     renderProjects(data.projects);
   } catch (err) {
     const status = document.getElementById('projects-status');

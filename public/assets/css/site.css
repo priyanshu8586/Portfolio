@@ -80,8 +80,18 @@
   display: grid; place-items: center; aspect-ratio: 1; border-radius: 50%;
   background: var(--accent); color: var(--accent-ink);
 }
+.disc { position: relative; }
 .disc span { font-family: var(--font-display); font-size: calc(var(--disc) * 0.78); line-height: 1; transform: translateY(-4%); }
-.disc .portrait {
+.disc.has-photo span { display: none; }
+
+/* Photo style 1: an ordinary photo, cropped to fill the circle */
+.disc.has-photo:not(.is-cutout) { overflow: hidden; }
+.disc.has-photo:not(.is-cutout) .portrait {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%;
+}
+
+/* Photo style 2: a transparent cut-out that stands in front of the circle and the big word */
+.disc.is-cutout .portrait {
   position: absolute; left: 50%; bottom: 0; width: 112%; max-width: none; height: auto;
   transform: translateX(-50%);
 }

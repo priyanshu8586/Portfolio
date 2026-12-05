@@ -8,18 +8,31 @@ module.exports = function publicRoutes({ pool, contactLimiter }) {
 
   // Content for the public portfolio page
   router.get('/site', async (_req, res) => {
-    const [settings, projects] = await Promise.all([
+    const [settings, projects, photo] = await Promise.all([
       pool.query('SELECT key, value FROM settings'),
       pool.query(
         `SELECT id, title, summary, tags, live_url, repo_url
            FROM projects WHERE is_published = true
           ORDER BY sort_order, id`
       ),
+      pool.query('SELECT style, (extract(epoch FROM updated_at))::bigint AS v FROM portrait WHERE id = 1'),
     ]);
     const profile = Object.fromEntries(settings.rows.map((r) => [r.key, r.value]));
+    const portrait = photo.rows[0]
+      ? { url: `/api/public/portrait?v=${photo.rows[0].v}`, style: photo.rows[0].style }
+      : null;
     // Revalidate every time (Express adds an ETag), so dashboard edits show up immediately.
     res.set('Cache-Control', 'no-cache');
-    res.json({ profile, projects: projects.rows });
+    res.json({ profile, projects: projects.rows, portrait });
+  });
+
+  // The profile photo itself. The type comes from our own validated record, never the client.
+  router.get('/portrait', async (_req, res) => {
+    const { rows } = await pool.query('SELECT mime, data FROM portrait WHERE id = 1');
+    if (!rows[0]) return jsonError(res, 404, 'NOT_FOUND', 'No photo has been uploaded.');
+    res.set('Content-Type', rows[0].mime);
+    res.set('Cache-Control', 'no-cache'); // Express adds an ETag, so unchanged photos return 304
+    res.send(rows[0].data);
   });
 
   // Contact form
