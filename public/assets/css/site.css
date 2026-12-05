@@ -84,6 +84,25 @@
 .disc span { font-family: var(--font-display); font-size: calc(var(--disc) * 0.78); line-height: 1; transform: translateY(-4%); }
 .disc.has-photo span { display: none; }
 
+/* Animated monogram (only while there is no photo): the P spins like a coin, the disc breathes */
+.disc:not(.has-photo) { animation: disc-breathe 4s ease-in-out infinite; }
+.disc:not(.has-photo) span {
+  display: inline-block; backface-visibility: visible;
+  animation: p-spin 4s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+@keyframes p-spin {
+  0%, 55% { transform: translateY(-4%) rotateY(0deg); }
+  80%     { transform: translateY(-9%) rotateY(360deg); }
+  100%    { transform: translateY(-4%) rotateY(360deg); }
+}
+@keyframes disc-breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.03); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .disc:not(.has-photo), .disc:not(.has-photo) span { animation: none; }
+}
+
 /* Photo style 1: an ordinary photo, cropped to fill the circle */
 .disc.has-photo:not(.is-cutout) { overflow: hidden; }
 .disc.has-photo:not(.is-cutout) .portrait {
