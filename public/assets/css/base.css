@@ -1,24 +1,52 @@
-/* Design tokens, reset and shared components (public site + admin) */
-:root {
-  color-scheme: dark;
-  --bg: #0a0c10;
-  --bg-elev: #11141b;
-  --surface: #151923;
-  --surface-2: #1b2030;
-  --border: #262c3b;
-  --text: #eceef4;
-  --muted: #9aa3b5;
-  --accent: #ff8a5b;
-  --accent-2: #ffc86b;
-  --accent-ink: #1a0f08;
-  --danger: #ff6b7a;
-  --success: #5fd6a0;
-  --focus: #8fb4ff;
+/* Design tokens, reset and shared components (public site + admin).
+   World: printed poster on warm paper. One accent (terracotta), used sparingly. */
 
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+@font-face {
+  font-family: "Anton";
+  src: url("/assets/fonts/anton-latin-400-normal.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/assets/fonts/instrument-serif-latin-400-normal.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("/assets/fonts/instrument-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Mrs Saint Delafield";
+  src: url("/assets/fonts/mrs-saint-delafield-latin-400-normal.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  /* Paper and ink */
+  --bg: #f3ece0;
+  --bg-elev: #faf5ec;
+  --surface: #fdfaf4;
+  --surface-2: #ebe2d3;
+  --border: #d8cdbb;
+  --text: #1a1510;
+  --muted: #5f554a;
+  /* Accent: terracotta. Cream text on it is 5.1:1 */
+  --accent: #b8431f;
+  --accent-2: #cf6a41;
+  --accent-ink: #fff7ee;
+  --danger: #b3261e;
+  --success: #1f7a4d;
+  --focus: #1f4fd6;
+
+  --font-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Instrument Serif", "Iowan Old Style", Georgia, "Times New Roman", serif;
+  --font-giant: "Anton", Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif;
+  --font-script: "Mrs Saint Delafield", "Segoe Script", cursive;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
+  /* 4px spacing grid */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -27,29 +55,30 @@
   --space-8: 2rem;
   --space-12: 3rem;
   --space-16: 4rem;
-  --radius-sm: 0.5rem;
-  --radius-md: 0.875rem;
-  --radius-lg: 1.25rem;
-  --content-width: 72rem;
-  --shadow: 0 10px 40px -12px rgba(0, 0, 0, 0.55);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --content-width: 76rem;
+  --shadow: 0 12px 32px -16px rgba(40, 24, 8, 0.35);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg: #faf8f5;
-  --bg-elev: #ffffff;
-  --surface: #ffffff;
-  --surface-2: #f3efe9;
-  --border: #e4ded4;
-  --text: #17181c;
-  --muted: #5d6270;
-  --accent: #d9501c;
-  --accent-2: #e8912a;
-  --accent-ink: #ffffff;
-  --danger: #c4283b;
-  --success: #17805a;
-  --focus: #2250d6;
-  --shadow: 0 10px 40px -16px rgba(40, 30, 10, 0.25);
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #15110d;
+  --bg-elev: #1c1712;
+  --surface: #211b15;
+  --surface-2: #2b241c;
+  --border: #3a3126;
+  --text: #f2eadc;
+  --muted: #b5a893;
+  --accent: #e07a52;
+  --accent-2: #ea9170;
+  --accent-ink: #1a0f08;
+  --danger: #ff8a80;
+  --success: #6fd6a2;
+  --focus: #8fb4ff;
+  --shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.7);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -60,12 +89,12 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 1rem;
-  line-height: 1.65;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
 img, svg { max-width: 100%; display: block; }
-h1, h2, h3 { line-height: 1.15; margin: 0; letter-spacing: -0.01em; }
+h1, h2, h3 { line-height: 1.1; margin: 0; font-weight: 400; }
 p { margin: 0; }
 a { color: inherit; }
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -79,7 +108,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .skip-link {
   position: absolute; left: var(--space-4); top: -4rem; z-index: 100;
-  background: var(--accent); color: var(--accent-ink); padding: var(--space-2) var(--space-4);
+  background: var(--text); color: var(--bg); padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm); text-decoration: none; font-weight: 600;
 }
 .skip-link:focus { top: var(--space-4); }
@@ -89,43 +118,42 @@ button, input, textarea, select { font: inherit; color: inherit; }
 /* Buttons */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
-  min-height: 2.75rem; padding: 0.65rem 1.25rem;
-  border-radius: 999px; border: 1px solid var(--border);
-  background: var(--surface); color: var(--text);
+  min-height: 2.75rem; padding: 0.6rem 1.25rem;
+  border-radius: var(--radius-sm); border: 1px solid var(--text);
+  background: transparent; color: var(--text);
   font-weight: 600; text-decoration: none; cursor: pointer;
-  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, opacity 0.15s;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease), opacity 0.15s var(--ease);
 }
-.btn:hover { border-color: var(--muted); transform: translateY(-1px); }
-.btn:active { transform: translateY(0); }
-.btn[disabled] { opacity: 0.55; cursor: not-allowed; transform: none; }
-.btn-primary {
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  color: var(--accent-ink); border-color: transparent;
-}
-.btn-primary:hover { border-color: transparent; filter: brightness(1.06); }
-.btn-danger { color: var(--danger); }
-.btn-sm { min-height: 2.25rem; padding: 0.35rem 0.9rem; font-size: 0.9rem; }
+.btn:hover { background: var(--text); color: var(--bg); }
+.btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+.btn[disabled]:hover { background: transparent; color: var(--text); }
+.btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn-primary:hover { background: var(--text); color: var(--bg); border-color: var(--text); }
+.btn-primary[disabled]:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn-danger { color: var(--danger); border-color: var(--danger); }
+.btn-danger:hover { background: var(--danger); color: var(--bg); border-color: var(--danger); }
+.btn-sm { min-height: 2.25rem; padding: 0.3rem 0.9rem; font-size: 0.9rem; }
 
 /* Forms */
 .field { display: grid; gap: var(--space-2); }
 .field label { font-weight: 600; font-size: 0.92rem; }
 .field .hint { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
 .input, .textarea, .select {
-  width: 100%; padding: 0.75rem 0.95rem; min-height: 2.9rem;
+  width: 100%; padding: 0.7rem 0.9rem; min-height: 2.9rem;
   background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
 .textarea { min-height: 9rem; resize: vertical; }
 .input:hover, .textarea:hover, .select:hover { border-color: var(--muted); }
 .input:focus, .textarea:focus, .select:focus {
-  outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 30%, transparent);
+  outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 28%, transparent);
 }
 .input[aria-invalid="true"], .textarea[aria-invalid="true"] { border-color: var(--danger); }
 .field-error { color: var(--danger); font-size: 0.86rem; min-height: 1.2em; }
 .check { display: flex; align-items: center; gap: var(--space-3); }
 .check input { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
 
-/* Status banners (always paired with text/icon, never colour alone) */
+/* Status banners (always paired with text, never colour alone) */
 .notice {
   padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--surface-2); font-size: 0.95rem;
@@ -134,8 +162,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .notice.is-success { border-color: var(--success); color: var(--success); }
 
 .badge {
-  display: inline-block; padding: 0.15rem 0.65rem; border-radius: 999px;
-  border: 1px solid var(--border); font-size: 0.78rem; color: var(--muted);
+  display: inline-block; padding: 0.1rem 0.6rem; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); font-size: 0.8rem; color: var(--muted);
 }
 
 .spinner {

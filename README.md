@@ -120,6 +120,18 @@ Without `TEST_DATABASE_URL` they are skipped.
 
 ---
 
+### Design notes
+
+The public site is a poster-style editorial layout: cream paper, ink-black type and one terracotta accent, with a dark theme behind the toggle in the header. Colours, fonts and spacing are CSS variables at the top of `public/assets/css/base.css`; change `--accent` there to recolour the whole site (and the admin).
+
+The fonts (Anton, Instrument Serif, Instrument Sans, Mrs Saint Delafield) are stored in `public/assets/fonts/`. They are self-hosted on purpose, because the site's Content-Security-Policy only allows fonts from your own domain. All four are licensed under the SIL Open Font License.
+
+**Adding your photo to the hero:** save a head-and-shoulders photo with a **transparent background** as `public/assets/img/portrait.png`, then open `public/assets/js/site.js` and change `const SHOW_PORTRAIT = false;` to `true`. Until then the hero shows a monogram of your first initial. A normal rectangular photo will not look right in the circle, so use a cut-out PNG.
+
+The "Toolkit" section lists what this site is built with. It is plain HTML in `public/index.html`, so edit it as your skills grow.
+
+---
+
 ## 3. Environment variables
 
 | Name | Required | Meaning |

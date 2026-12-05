@@ -1,10 +1,15 @@
 import { api, ApiError, el, safeUrl } from './api.js';
 
+// Hero photo: put a PNG with a transparent background at public/assets/img/portrait.png
+// (head and shoulders, cut out), then change this to true. Until then the hero shows a monogram.
+const SHOW_PORTRAIT = false;
+const PORTRAIT_SRC = '/assets/img/portrait.png';
+
 // ---------- Theme toggle ----------
 const root = document.documentElement;
 document.getElementById('theme-toggle').addEventListener('click', () => {
-  const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-  root.setAttribute('data-theme', next);
+  const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  if (next === 'dark') root.setAttribute('data-theme', 'dark'); else root.removeAttribute('data-theme');
   try { localStorage.setItem('theme', next); } catch { /* storage unavailable */ }
 });
 
@@ -22,7 +27,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && nav.classList.contains('is-open')) { setMenu(false); menuBtn.focus(); }
 });
 
-document.getElementById('year').textContent = new Date().getFullYear();
+document.querySelectorAll('[data-year]').forEach((n) => { n.textContent = new Date().getFullYear(); });
 
 // ---------- Site content ----------
 function renderProfile(profile) {
@@ -30,6 +35,8 @@ function renderProfile(profile) {
     const value = profile[node.dataset.profile];
     if (value) node.textContent = value;
   });
+  const initial = (profile.name || 'P').trim().charAt(0).toUpperCase() || 'P';
+  document.querySelectorAll('[data-monogram]').forEach((n) => { n.textContent = initial; });
   if (profile.name) document.title = `${profile.name} — Portfolio`;
 
   const links = document.getElementById('social-links');
@@ -41,15 +48,33 @@ function renderProfile(profile) {
     }
   }
   links.hidden = links.children.length === 0;
+
+  if (SHOW_PORTRAIT) showPortrait(profile.name);
 }
 
-function projectCard(p) {
+function showPortrait(name) {
+  const disc = document.getElementById('disc');
+  if (!disc || disc.querySelector('.portrait')) return;
+  const img = new Image();
+  img.className = 'portrait';
+  img.alt = name ? `Portrait of ${name}` : 'Portrait';
+  img.decoding = 'async';
+  img.addEventListener('load', () => {
+    disc.removeAttribute('aria-hidden');
+    disc.querySelector('span')?.remove();
+    disc.append(img);
+  });
+  img.src = PORTRAIT_SRC;
+}
+
+function projectCard(p, index) {
   const live = p.live_url && safeUrl(p.live_url);
   const repo = p.repo_url && safeUrl(p.repo_url);
   return el('li', {},
     el('article', { class: 'project-card reveal' },
+      el('span', { class: 'num', 'aria-hidden': 'true', text: String(index + 1).padStart(2, '0') }),
       el('h3', { text: p.title }),
-      el('p', { text: p.summary }),
+      el('p', { class: 'summary', text: p.summary }),
       p.tags && p.tags.length
         ? el('ul', { class: 'tag-row', 'aria-label': 'Technologies used' }, p.tags.map((t) => el('li', { class: 'badge', text: t })))
         : null,
@@ -67,7 +92,7 @@ function renderProjects(projects) {
   status.hidden = projects.length > 0;
   if (!projects.length) {
     status.hidden = false;
-    status.textContent = 'No projects to show yet — check back soon.';
+    status.textContent = 'No projects to show yet. Check back soon.';
   }
   observeReveals();
 }

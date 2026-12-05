@@ -1,13 +1,9 @@
 // Runs early (blocking, in <head>) so the saved theme is applied before first paint.
+// The design is paper-light by default; dark is used only if the visitor chose it.
 (function () {
   try {
-    var saved = localStorage.getItem('theme');
-    if (saved === 'light' || saved === 'dark') {
-      document.documentElement.setAttribute('data-theme', saved);
-      return;
+    if (localStorage.getItem('theme') === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
     }
-  } catch (e) { /* storage blocked: fall through */ }
-  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-    document.documentElement.setAttribute('data-theme', 'light');
-  }
+  } catch (e) { /* storage blocked: stay on the light theme */ }
 })();
