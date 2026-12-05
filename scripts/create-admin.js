@@ -2,6 +2,7 @@
 // Creates (or resets the password of) the admin account.
 // Usage: npm run create-admin -- you@example.com
 // The password is prompted for without echo, or read from ADMIN_PASSWORD for automation.
+// Lost your phone and backup codes? Add RESET_2FA=1 to also switch two-step verification off.
 require('dotenv').config();
 const readline = require('node:readline');
 const argon2 = require('argon2');
@@ -39,6 +40,15 @@ async function main() {
        SET password_hash = EXCLUDED.password_hash, failed_logins = 0, locked_until = NULL`,
     [email, hash]
   );
+  if (process.env.RESET_2FA === '1') {
+    // Recovery path for a lost phone AND lost backup codes: only someone with server access can do this.
+    await pool.query(
+      `UPDATE admins SET totp_enabled = false, totp_secret_enc = NULL, totp_last_step = NULL WHERE email = $1`,
+      [email]
+    );
+    await pool.query('DELETE FROM admin_backup_codes WHERE admin_id = (SELECT id FROM admins WHERE email = $1)', [email]);
+    console.log('Two-step verification was switched off for this account.');
+  }
   await pool.end();
   console.log(`Admin account ready for ${email}`);
 }

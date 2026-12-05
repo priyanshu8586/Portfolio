@@ -32,6 +32,7 @@ form.addEventListener('submit', async (e) => {
   try {
     const res = await api('POST', '/api/auth/login', { email, password });
     setCsrf(res.csrfToken);
+    if (res.needs2fa) { showCodeStep(); return; }
     location.replace('/admin/dashboard');
   } catch (err) {
     form.elements.password.value = '';
@@ -39,6 +40,61 @@ form.addEventListener('submit', async (e) => {
     show(err.message);
     btn.disabled = false;
     btn.textContent = 'Sign in';
+  }
+});
+
+// ---------- Step 2: authenticator code ----------
+const codeForm = document.getElementById('code-form');
+const codeNotice = document.getElementById('code-notice');
+const codeBtn = document.getElementById('code-btn');
+
+function showCodeStep() {
+  form.hidden = true;
+  codeForm.hidden = false;
+  codeNotice.hidden = true;
+  codeForm.elements.code.value = '';
+  codeForm.elements.code.focus();
+  btn.disabled = false;
+  btn.textContent = 'Sign in';
+}
+
+function backToPassword() {
+  codeForm.hidden = true;
+  form.hidden = false;
+  form.elements.password.focus();
+}
+
+document.getElementById('code-back').addEventListener('click', async () => {
+  try { await api('POST', '/api/auth/logout', {}); } catch { /* the pending step is dropped either way */ }
+  await init();
+  backToPassword();
+});
+
+codeForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (codeBtn.disabled) return;
+  codeNotice.hidden = true;
+  const code = codeForm.elements.code.value.trim();
+  if (!code) { codeNotice.hidden = false; codeNotice.textContent = 'Error: Enter your code.'; return; }
+  codeBtn.disabled = true;
+  codeBtn.textContent = 'Checking…';
+  try {
+    const res = await api('POST', '/api/auth/login/2fa', { code });
+    setCsrf(res.csrfToken);
+    location.replace('/admin/dashboard');
+  } catch (err) {
+    codeForm.elements.code.value = '';
+    if (err.code === 'TWO_FACTOR_EXPIRED' || err.code === 'LOCKED' || err.code === 'RATE_LIMITED') {
+      await init();
+      backToPassword();
+      show(err.message);
+    } else {
+      codeNotice.hidden = false;
+      codeNotice.textContent = 'Error: ' + err.message;
+      codeForm.elements.code.focus();
+    }
+    codeBtn.disabled = false;
+    codeBtn.textContent = 'Verify and sign in';
   }
 });
 

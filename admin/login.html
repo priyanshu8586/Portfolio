@@ -31,6 +31,17 @@
 
       <button class="btn btn-primary" id="login-btn" type="submit">Sign in</button>
     </form>
+
+    <form id="code-form" novalidate hidden>
+      <div id="code-notice" class="notice is-error" role="alert" hidden></div>
+      <div class="field">
+        <label for="code">Verification code</label>
+        <input class="input" id="code" name="code" type="text" inputmode="text" autocomplete="one-time-code" maxlength="20" spellcheck="false" required>
+        <p class="hint">Open your authenticator app and type the 6-digit code, or use one of your backup codes.</p>
+      </div>
+      <button class="btn btn-primary" id="code-btn" type="submit">Verify and sign in</button>
+      <button class="btn" id="code-back" type="button">Back</button>
+    </form>
     <p class="muted small"><a href="/">← Back to the portfolio</a></p>
   </main>
   <script type="module" src="/assets/js/admin-login.js"></script>

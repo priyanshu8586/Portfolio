@@ -100,3 +100,19 @@ dialog h2 { font-family: var(--font-display); font-size: 1.5rem; }
 .photo-controls .hint { color: var(--muted); font-size: 0.85rem; }
 .photo-controls .row-actions { margin-top: 0; }
 @media (min-width: 40rem) { .photo-card { grid-template-columns: auto minmax(0, 1fr); align-items: start; } }
+
+/* Security tab */
+.tf-card { display: grid; gap: var(--space-4); max-width: 38rem; margin-top: var(--space-4); }
+.tf-status { font-weight: 700; }
+.tf-status.is-on { color: var(--success, #1f7a46); }
+.tf-steps { padding-left: 1.2rem; display: grid; gap: var(--space-2); }
+.tf-qr { width: 15rem; height: 15rem; background: #fff; padding: 0.5rem; border-radius: var(--radius-md); border: 1px solid var(--border); }
+.tf-secret { display: inline-block; padding: 0.15rem 0.4rem; background: var(--surface-2); border-radius: 4px; overflow-wrap: anywhere; letter-spacing: 0.08em; }
+.tf-codes { padding: var(--space-4); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.05rem; line-height: 1.8; columns: 2; }
+.tf-details { border-top: 1px solid var(--border); padding-top: var(--space-3); margin-top: var(--space-3); }
+.tf-details summary { cursor: pointer; font-weight: 600; min-height: 2.75rem; display: flex; align-items: center; }
+.plain-list { list-style: none; padding: 0; margin: 0 0 var(--space-4); display: grid; gap: var(--space-3); }
+.plain-list li { display: grid; gap: 0.1rem; padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
+.plain-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+.plain-list .badge { justify-self: start; }
+.login-card form[hidden] { display: none; }

@@ -119,6 +119,75 @@
         <div class="field"><label for="pw-new">New password <span class="hint">(at least 12 characters)</span></label><input class="input" id="pw-new" name="newPassword" type="password" autocomplete="new-password" minlength="12" required><p class="field-error" id="pwe-newPassword"></p></div>
         <button class="btn btn-primary" type="submit">Change password</button>
       </form>
+
+      <h2 class="card-title">Two-step verification</h2>
+      <p class="muted">Even if someone learns your password, they also need a code from your phone to sign in.</p>
+      <div class="card tf-card" id="tf-card">
+        <p id="tf-status" class="tf-status">Loading…</p>
+
+        <div id="tf-off" hidden>
+          <p class="muted">You need an authenticator app, for example Google Authenticator, Microsoft Authenticator or Aegis.</p>
+          <button class="btn btn-primary" type="button" id="tf-start">Set up two-step verification</button>
+        </div>
+
+        <div id="tf-setup" hidden>
+          <ol class="tf-steps">
+            <li>Open your authenticator app and scan this QR code.</li>
+            <li>Cannot scan? Type this key into the app instead: <code id="tf-secret" class="tf-secret"></code></li>
+            <li>Type the 6-digit code the app shows, then press Turn on.</li>
+          </ol>
+          <img id="tf-qr" class="tf-qr" alt="QR code for your authenticator app" width="240" height="240">
+          <form id="tf-enable-form" class="form-grid" novalidate>
+            <div class="field"><label for="tf-code">6-digit code</label><input class="input" id="tf-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required><p class="field-error" id="tfe-code"></p></div>
+            <div class="row-actions">
+              <button class="btn btn-primary" type="submit">Turn on</button>
+              <button class="btn" type="button" id="tf-cancel">Cancel</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="tf-codes" hidden>
+          <p><strong>Save your backup codes now.</strong> Each code works once if you lose your phone. They are shown only this one time.</p>
+          <pre class="tf-codes" id="tf-codes-list" tabindex="0"></pre>
+          <div class="row-actions">
+            <button class="btn" type="button" id="tf-codes-copy">Copy codes</button>
+            <button class="btn btn-primary" type="button" id="tf-codes-done">I have saved them</button>
+          </div>
+        </div>
+
+        <div id="tf-on" hidden>
+          <p class="muted" id="tf-left"></p>
+          <details class="tf-details">
+            <summary>Get new backup codes</summary>
+            <form id="tf-regen-form" class="form-grid" novalidate>
+              <input type="text" name="username" autocomplete="username" class="sr-only" tabindex="-1" aria-hidden="true">
+              <div class="field"><label for="tf-regen-pw">Your password</label><input class="input" id="tf-regen-pw" name="password" type="password" autocomplete="current-password" required></div>
+              <button class="btn" type="submit">Make new backup codes</button>
+            </form>
+          </details>
+          <details class="tf-details">
+            <summary>Turn off two-step verification</summary>
+            <form id="tf-disable-form" class="form-grid" novalidate>
+              <input type="text" name="username" autocomplete="username" class="sr-only" tabindex="-1" aria-hidden="true">
+              <div class="field"><label for="tf-off-pw">Your password</label><input class="input" id="tf-off-pw" name="password" type="password" autocomplete="current-password" required></div>
+              <div class="field"><label for="tf-off-code">Code from your app, or a backup code</label><input class="input" id="tf-off-code" name="code" autocomplete="one-time-code" maxlength="20" required></div>
+              <button class="btn btn-danger" type="submit">Turn off</button>
+            </form>
+          </details>
+        </div>
+      </div>
+
+      <h2 class="card-title">Where you are signed in</h2>
+      <p class="muted">If you see a device you do not recognise, sign out the others and change your password.</p>
+      <div class="card">
+        <ul class="plain-list" id="sessions-list"></ul>
+        <button class="btn" type="button" id="sessions-revoke">Sign out all other sessions</button>
+      </div>
+
+      <h2 class="card-title">Recent security activity</h2>
+      <div class="card">
+        <ul class="plain-list" id="events-list"></ul>
+      </div>
     </section>
   </main>
 

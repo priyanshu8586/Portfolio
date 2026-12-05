@@ -390,6 +390,140 @@ pwForm.addEventListener('submit', async (e) => {
   } finally { btn.disabled = false; }
 });
 
+// ---------- Two-step verification, sessions, activity ----------
+const tf = {
+  status: $('tf-status'), off: $('tf-off'), setup: $('tf-setup'), codes: $('tf-codes'), on: $('tf-on'),
+  qr: $('tf-qr'), secret: $('tf-secret'), codesList: $('tf-codes-list'), left: $('tf-left'),
+};
+
+function showTf(which) {
+  for (const k of ['off', 'setup', 'codes', 'on']) tf[k].hidden = k !== which;
+}
+
+const EVENT_LABELS = {
+  login_success: 'Signed in',
+  login_failed: 'Failed sign-in attempt (wrong password)',
+  two_factor_failed: 'Wrong or reused verification code',
+  account_locked: 'Account locked for a while after too many failures',
+  password_confirm_failed: 'Wrong password when changing a security setting',
+  password_changed: 'Password changed',
+  two_factor_enabled: 'Two-step verification turned on',
+  two_factor_disabled: 'Two-step verification turned off',
+  backup_codes_regenerated: 'New backup codes created',
+  other_sessions_signed_out: 'Other sessions signed out',
+};
+
+/** Short, readable device name from a User-Agent string. */
+function deviceName(ua = '') {
+  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox'
+    : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows'
+    : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'unknown system';
+  return `${browser} on ${os}`;
+}
+
+function renderSecurity(data) {
+  tf.status.textContent = data.twoFactorEnabled ? 'Status: ON. Your account asks for a code at every sign-in.' : 'Status: OFF.';
+  tf.status.classList.toggle('is-on', data.twoFactorEnabled);
+  if (data.twoFactorEnabled) {
+    tf.left.textContent = `Unused backup codes left: ${data.backupCodesLeft}.` + (data.backupCodesLeft <= 2 ? ' Make new ones soon.' : '');
+    if (tf.codes.hidden) showTf('on');
+  } else if (tf.setup.hidden && tf.codes.hidden) {
+    showTf('off');
+  }
+
+  $('sessions-list').replaceChildren(...data.sessions.map((s) =>
+    el('li', {},
+      el('strong', { text: deviceName(s.userAgent) }),
+      s.current ? el('span', { class: 'badge', text: 'This device' }) : null,
+      el('span', { class: 'muted small', text: [s.ip, s.signedInAt ? `signed in ${fmtDate(s.signedInAt)}` : null].filter(Boolean).join(' · ') }))));
+  $('sessions-revoke').disabled = data.sessions.filter((s) => !s.current).length === 0;
+
+  $('events-list').replaceChildren(...(data.events.length ? data.events.map((ev) =>
+    el('li', {},
+      el('strong', { text: EVENT_LABELS[ev.event] || ev.event }),
+      el('span', { class: 'muted small', text: [fmtDate(ev.created_at), ev.ip, deviceName(ev.user_agent || '')].filter(Boolean).join(' · ') })))
+    : [el('li', { class: 'muted', text: 'Nothing recorded yet.' })]));
+}
+
+async function loadSecurity() { renderSecurity(await call('GET', '/api/auth/security')); }
+loaders.security = () => loadSecurity().catch((e) => notify('error', e.message));
+
+function showBackupCodes(codes) {
+  tf.codesList.textContent = codes.join('\n');
+  showTf('codes');
+}
+
+$('tf-start').addEventListener('click', async () => {
+  const b = $('tf-start'); b.disabled = true;
+  try {
+    const r = await call('POST', '/api/auth/2fa/setup', {});
+    tf.qr.src = r.qr;
+    tf.secret.textContent = r.secret.match(/.{1,4}/g).join(' ');
+    $('tf-enable-form').reset();
+    $('tfe-code').textContent = '';
+    showTf('setup');
+    $('tf-code').focus();
+  } catch (err) { notify('error', err.message); } finally { b.disabled = false; }
+});
+
+$('tf-cancel').addEventListener('click', () => { tf.qr.removeAttribute('src'); tf.secret.textContent = ''; showTf('off'); });
+
+$('tf-enable-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('tfe-code').textContent = '';
+  const btn = e.target.querySelector('button[type="submit"]'); btn.disabled = true;
+  try {
+    const r = await call('POST', '/api/auth/2fa/enable', { code: e.target.elements.code.value.trim() });
+    tf.qr.removeAttribute('src'); tf.secret.textContent = '';
+    showBackupCodes(r.backupCodes);
+    notify('success', 'Two-step verification is on.');
+  } catch (err) { $('tfe-code').textContent = err.message; } finally { btn.disabled = false; }
+});
+
+$('tf-codes-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(tf.codesList.textContent); notify('success', 'Backup codes copied.'); }
+  catch { notify('error', 'Could not copy. Select the codes and copy them by hand.'); }
+});
+
+$('tf-codes-done').addEventListener('click', () => {
+  tf.codesList.textContent = '';
+  loadSecurity().catch((e) => notify('error', e.message));
+  showTf('on');
+});
+
+$('tf-regen-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button[type="submit"]'); btn.disabled = true;
+  try {
+    const r = await call('POST', '/api/auth/2fa/backup-codes', { password: e.target.elements.password.value });
+    e.target.reset(); e.target.closest('details').open = false;
+    showBackupCodes(r.backupCodes);
+  } catch (err) { notify('error', err.message); } finally { btn.disabled = false; }
+});
+
+$('tf-disable-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!confirm('Turn off two-step verification? Your account will be protected by the password only.')) return;
+  const btn = e.target.querySelector('button[type="submit"]'); btn.disabled = true;
+  try {
+    await call('POST', '/api/auth/2fa/disable', { password: e.target.elements.password.value, code: e.target.elements.code.value.trim() });
+    e.target.reset(); e.target.closest('details').open = false;
+    showTf('off');
+    await loadSecurity();
+    notify('success', 'Two-step verification is off.');
+  } catch (err) { notify('error', err.message); } finally { btn.disabled = false; }
+});
+
+$('sessions-revoke').addEventListener('click', async () => {
+  if (!confirm('Sign out every other device?')) return;
+  try {
+    const r = await call('POST', '/api/auth/sessions/revoke-others', {});
+    await loadSecurity();
+    notify('success', `Signed out ${r.signedOut} other session${r.signedOut === 1 ? '' : 's'}.`);
+  } catch (err) { notify('error', err.message); }
+});
+
 // ---------- Sign out + boot ----------
 $('logout-btn').addEventListener('click', async () => {
   try { await api('POST', '/api/auth/logout', {}); } catch { /* leave anyway */ }
@@ -403,6 +537,7 @@ $('logout-btn').addEventListener('click', async () => {
     setCsrf(me.csrfToken);
     $('who').textContent = me.email;
     pwForm.elements.username.value = me.email;
+    document.querySelectorAll('#tf-regen-form [name=username], #tf-disable-form [name=username]').forEach((n) => { n.value = me.email; });
     const start = location.hash.slice(1);
     showView(tabs.some((t) => t.dataset.view === start) ? start : 'overview');
   } catch (err) {

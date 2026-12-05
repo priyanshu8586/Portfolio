@@ -85,6 +85,16 @@ function createApp({ config, pool, limits = {} }) {
     })
   );
 
+  // Absolute session lifetime: the sliding 2 h idle timeout can never stretch past 12 h.
+  // Sessions without a loginAt (created before this check existed) are also ended.
+  app.use((req, _res, next) => {
+    const s = req.session;
+    if (s && s.adminId && !(Date.now() - (s.loginAt || 0) < config.absoluteSessionMs)) {
+      return s.destroy(() => next());
+    }
+    next();
+  });
+
   const loginLimiter = limiter({
     windowMs: 15 * 60 * 1000,
     limit: limits.login ?? 10,

@@ -36,7 +36,9 @@ function loadConfig(env = process.env) {
     sessionSecret,
     origin,
     trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
-    sessionMaxAgeMs: 8 * 60 * 60 * 1000, // 8 hours
+    sessionMaxAgeMs: 2 * 60 * 60 * 1000, // signed out after 2 hours of inactivity
+    absoluteSessionMs: 12 * 60 * 60 * 1000, // and after 12 hours no matter what
+    pendingTwoFactorMs: 5 * 60 * 1000, // time allowed between password and 2-step code
     maxFailedLogins: 5,
     lockMinutes: 15,
   };

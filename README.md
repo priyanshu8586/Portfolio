@@ -35,7 +35,7 @@ Browser ──HTTPS──> Express app ──SQL (parameterised)──> PostgreS
 | Validation | `src/validation.js` | Zod schemas, the single source of truth for input rules |
 | Database | `db/migrations/` | Schema + sample content |
 | Scripts | `scripts/` | `migrate.js`, `create-admin.js` |
-| Tests | `tests/api.test.js` | 23 integration tests against a real PostgreSQL |
+| Tests | `tests/api.test.js` | 32 integration tests against a real PostgreSQL |
 
 ### Database schema
 
@@ -46,6 +46,9 @@ Browser ──HTTPS──> Express app ──SQL (parameterised)──> PostgreS
 | `messages` | Contact-form submissions: `unread` / `read` / `archived` |
 | `projects` | Portfolio projects: title, summary, tags, links, sort order, published flag |
 | `settings` | Editable profile text (name, headline, bio, GitHub, LinkedIn) |
+| `admin_backup_codes` | One-time backup codes for two-step verification (stored only as SHA-256 hashes) |
+| `security_events` | Security activity log: sign-ins, failures, lockouts, 2-step and password changes |
+| `portrait` | The profile photo (one row) |
 | `schema_migrations` | Which migrations have been applied |
 
 There is **no public sign-up**. The only way to create an admin is the `create-admin` script run on the server.
@@ -54,7 +57,10 @@ There is **no public sign-up**. The only way to create an admin is the `create-a
 
 - Passwords hashed with **Argon2id**; never stored or logged in plain text
 - Login: generic error message, constant-ish timing for unknown emails, **lockout after 5 failures for 15 minutes**, plus an IP rate limit
-- Session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` in production, 8-hour sliding expiry; **session id regenerated on login** (anti-fixation); changing the password signs out all other sessions
+- **Two-step verification (optional, recommended):** authenticator-app codes (TOTP, RFC 6238) plus 8 one-time backup codes. The secret is stored encrypted (AES-256-GCM); a code can be used only once (replay protection); wrong codes count towards the same 5-failure lockout; the password step alone never signs you in
+- Sensitive changes (new backup codes, turning 2-step off) ask for the password again
+- **Security tab:** list of signed-in devices with "sign out all other sessions", and a log of recent security events
+- Session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` in production, **2-hour idle timeout and a 12-hour absolute limit**; **session id regenerated on login** (anti-fixation); changing the password signs out all other sessions
 - **CSRF**: per-session token in the `X-CSRF-Token` header on every state-changing request, plus an `Origin` check
 - Every admin API route requires a session **on the server**; the dashboard HTML itself is also protected
 - All SQL is **parameterised**; all input validated server-side (length, type, URL scheme `http/https` only)
@@ -96,6 +102,13 @@ npm start
 Open <http://localhost:3000> for the site and <http://localhost:3000/admin> for the dashboard.
 
 Then, in the dashboard: **Profile** → put in your real name, headline, bio and links; **Projects** → replace the two sample projects.
+
+### Two-step verification
+
+Turn it on in the dashboard: **Security** → *Set up two-step verification*, scan the QR code with an authenticator app, type the code, and **save the 8 backup codes** somewhere safe (they are shown only once).
+
+- The secret is encrypted with a key derived from `SESSION_SECRET`. **If you ever change `SESSION_SECRET`, two-step verification stops working** and you must reset it (below), then set it up again.
+- Lost your phone *and* your backup codes? Run the reset on a machine that can reach the database (locally with `DATABASE_URL` pointing at it, or in a host shell): `RESET_2FA=1 npm run create-admin -- you@example.com`. It also sets a new password.
 
 ### Commands
 

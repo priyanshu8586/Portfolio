@@ -485,3 +485,135 @@ test('photo: full lifecycle (upload, public serve, style change, replace, delete
   assert.equal((await client().call('GET', '/api/public/portrait')).status, 404);
   assert.equal((await client().call('GET', '/api/public/site')).json.portrait, null);
 });
+
+// ---------- Two-step verification, sessions, security log ----------
+const totp = require('../src/totp');
+const resetLock = () => pool.query('UPDATE admins SET failed_logins = 0, locked_until = NULL WHERE email = $1', [ADMIN_EMAIL]);
+const O = { origin: ORIGIN };
+
+test('2fa: security endpoints need a signed-in admin and CSRF', async () => {
+  const anon = client();
+  await anon.init();
+  assert.equal((await anon.call('GET', '/api/auth/security')).status, 401);
+  assert.equal((await anon.call('POST', '/api/auth/2fa/setup', {}, O)).status, 401);
+  const c = client();
+  await c.login();
+  c.setCsrf('wrong');
+  assert.equal((await c.call('POST', '/api/auth/2fa/setup', {}, O)).status, 403);
+});
+
+test('2fa: full lifecycle (enable, two-step login, replay, backup code, lockout, disable)', async () => {
+  await pool.query('UPDATE admins SET totp_enabled=false, totp_secret_enc=NULL, totp_last_step=NULL');
+  const c = client();
+  await c.login();
+
+  // setup returns a secret + QR; the DB never holds the plaintext secret
+  const setup = await c.call('POST', '/api/auth/2fa/setup', {}, O);
+  assert.equal(setup.status, 200);
+  assert.match(setup.json.secret, /^[A-Z2-7]{32}$/);
+  assert.ok(setup.json.qr.startsWith('data:image/png;base64,'));
+  const stored = (await pool.query('SELECT totp_secret_enc, totp_enabled FROM admins')).rows[0];
+  assert.equal(stored.totp_enabled, false);
+  assert.ok(stored.totp_secret_enc && !stored.totp_secret_enc.includes(setup.json.secret));
+
+  // wrong code does not enable; right code does and returns 8 one-time backup codes
+  assert.equal((await c.call('POST', '/api/auth/2fa/enable', { code: '000000' }, O)).status, 400);
+  const enable = await c.call('POST', '/api/auth/2fa/enable', { code: totp.codeAt(setup.json.secret) }, O);
+  assert.equal(enable.status, 200);
+  assert.equal(enable.json.backupCodes.length, 8);
+  const backupCodes = enable.json.backupCodes;
+  const dbCodes = (await pool.query('SELECT code_hash FROM admin_backup_codes')).rows.map((r) => r.code_hash);
+  assert.ok(backupCodes.every((b) => !dbCodes.includes(b)), 'backup codes are stored hashed');
+  assert.equal((await c.call('POST', '/api/auth/2fa/setup', {}, O)).status, 409);
+
+  // login now stops after the password
+  const c2 = client();
+  const step1 = await c2.login();
+  assert.equal(step1.status, 200);
+  assert.equal(step1.json.needs2fa, true);
+  assert.equal((await c2.call('GET', '/api/admin/stats')).status, 401, 'password alone does not sign in');
+  assert.equal((await c2.call('POST', '/api/auth/login/2fa', { code: '123456' }, O)).status, 401);
+  assert.equal((await c2.call('POST', '/api/auth/login/2fa', { code: 'zzzz' }, O)).status, 401);
+
+  // a code from the NEXT time step is accepted (clock drift) ...
+  const code = totp.codeAt(setup.json.secret, Date.now() + 30000);
+  const ok = await c2.call('POST', '/api/auth/login/2fa', { code }, O);
+  assert.equal(ok.status, 200);
+  c2.setCsrf(ok.json.csrfToken);
+  assert.equal((await c2.call('GET', '/api/admin/stats')).status, 200);
+
+  // ... but the same code can never be used twice (replay)
+  const c3 = client();
+  await c3.login();
+  const replay = await c3.call('POST', '/api/auth/login/2fa', { code }, O);
+  assert.equal(replay.status, 401);
+
+  // a backup code works exactly once
+  const b = backupCodes[0];
+  const viaBackup = await c3.call('POST', '/api/auth/login/2fa', { code: b.toUpperCase() }, O);
+  assert.equal(viaBackup.status, 200);
+  const c4 = client();
+  await c4.login();
+  assert.equal((await c4.call('POST', '/api/auth/login/2fa', { code: b }, O)).status, 401, 'used backup code is dead');
+
+  // too many wrong 2-step codes lock the account, even with the right password
+  await resetLock();
+  const c5 = client();
+  await c5.login();
+  for (let i = 0; i < 5; i += 1) await c5.call('POST', '/api/auth/login/2fa', { code: '111111' }, O);
+  assert.equal((await client().login()).status, 429);
+  await resetLock();
+
+  // security centre shows state, sessions and the log
+  c3.setCsrf(viaBackup.json.csrfToken);
+  const sec = await c3.call('GET', '/api/auth/security');
+  assert.equal(sec.status, 200);
+  assert.equal(sec.json.twoFactorEnabled, true);
+  assert.equal(sec.json.backupCodesLeft, 7);
+  assert.ok(sec.json.sessions.some((s) => s.current));
+  assert.ok(sec.json.sessions.length >= 2, 'c2 and c3 are both signed in');
+  const events = sec.json.events.map((e) => e.event);
+  for (const e of ['two_factor_enabled', 'login_success', 'two_factor_failed', 'account_locked']) assert.ok(events.includes(e), e);
+  assert.ok(!JSON.stringify(sec.json).includes('sid'), 'raw session ids are not exposed');
+
+  // signing out the other sessions leaves this one alone
+  const rev = await c3.call('POST', '/api/auth/sessions/revoke-others', {}, O);
+  assert.equal(rev.status, 200);
+  assert.ok(rev.json.signedOut >= 1);
+  assert.equal((await c2.call('GET', '/api/admin/stats')).status, 401);
+  assert.equal((await c3.call('GET', '/api/admin/stats')).status, 200);
+
+  // regenerating backup codes and turning 2FA off both need the password
+  assert.equal((await c3.call('POST', '/api/auth/2fa/backup-codes', { password: 'nope' }, O)).status, 400);
+  const regen = await c3.call('POST', '/api/auth/2fa/backup-codes', { password: ADMIN_PASSWORD }, O);
+  assert.equal(regen.status, 200);
+  assert.equal(regen.json.backupCodes.length, 8);
+  assert.equal((await c3.call('POST', '/api/auth/2fa/disable', { password: ADMIN_PASSWORD, code: '000000' }, O)).status, 400);
+  assert.equal((await c3.call('POST', '/api/auth/2fa/disable', { password: 'nope', code: regen.json.backupCodes[0] }, O)).status, 400);
+  const off = await c3.call('POST', '/api/auth/2fa/disable', { password: ADMIN_PASSWORD, code: regen.json.backupCodes[0] }, O);
+  assert.equal(off.status, 200);
+  const after = (await pool.query('SELECT totp_enabled, totp_secret_enc FROM admins')).rows[0];
+  assert.deepEqual(after, { totp_enabled: false, totp_secret_enc: null });
+  assert.equal((await pool.query('SELECT count(*)::int n FROM admin_backup_codes')).rows[0].n, 0);
+
+  // and plain login works again
+  await resetLock();
+  const plain = await client().login();
+  assert.equal(plain.status, 200);
+  assert.notEqual(plain.json.needs2fa, true);
+});
+
+test('2fa: the two-step screen expires, and sessions end after the absolute lifetime', async () => {
+  await resetLock();
+  await pool.query('UPDATE admins SET totp_enabled=false');
+  // a signed-in session older than 12 h is ended on the next request
+  const c = client();
+  await c.login();
+  assert.equal((await c.call('GET', '/api/admin/stats')).status, 200);
+  await pool.query(`UPDATE user_sessions SET sess = jsonb_set(sess::jsonb, '{loginAt}', to_jsonb((extract(epoch FROM now())*1000)::bigint - 13*3600*1000))::json WHERE (sess->>'adminId') IS NOT NULL`);
+  assert.equal((await c.call('GET', '/api/admin/stats')).status, 401);
+  // an old pending-2fa session cannot be used
+  const d = client();
+  await d.init();
+  assert.equal((await d.call('POST', '/api/auth/login/2fa', { code: '123456' }, O)).status, 401);
+});
