@@ -151,7 +151,6 @@
 
 .section-head { display: grid; gap: var(--space-2); align-content: start; }
 .section-head-row { margin-bottom: var(--space-8); }
-.idx { font-family: var(--font-display); font-size: 1.25rem; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
 .section-title {
   font-family: var(--font-display); font-size: clamp(3rem, 8vw, 5.5rem);
   line-height: 0.95; letter-spacing: -0.02em;
@@ -216,7 +215,6 @@
 
 /* ---------- Contact ---------- */
 .contact { background: var(--accent); color: var(--accent-ink); border-top: 0; }
-.contact .idx { color: var(--accent-ink); }
 .contact .section-title { color: var(--accent-ink); margin-top: var(--space-2); }
 .contact :focus-visible { outline-color: var(--accent-ink); }
 .contact .contact-form :focus-visible { outline-color: var(--focus); }
